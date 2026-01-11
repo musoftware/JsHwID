@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPU UUID Generator</title>
+    <link rel="stylesheet" href="index.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>Device Identity</h1>
+            <p class="description">
+                Unique device fingerprint generated using WebGL renderer information and browser capabilities.
+            </p>
+
+            <div class="result-container">
+                <div id="uuid-display">
+                    <span class="loading"></span>
+                </div>
+            </div>
+
+            <div id="details" class="details-container" style="display: none;">
+                <div class="details-title">Source Fingerprint Data</div>
+                <div id="details-content"></div>
+            </div>
+
+            <button class="refresh-btn" onclick="generateAndDisplay()">
+                Generate New ID
+            </button>
+        </div>
+    </div>
+
+    <!-- Load the script provided by the user -->
+    <script src="index.js"></script>
+
+    <script>
+        // Function to run the generation and update UI
+        let currentUUID = null;
+
+        async function generateAndDisplay() {
+            const display = document.getElementById('uuid-display');
+            const details = document.getElementById('details');
+            const detailsContent = document.getElementById('details-content');
+
+            display.innerHTML = '<span class="loading"></span>';
+            display.style.cursor = 'default';
+            display.title = '';
+            details.style.display = 'none';
+
+            // Check for Secure Context
+            if (!window.isSecureContext) {
+                console.warn('Context is not secure. crypto.subtle might be unavailable.');
+            }
+
+            try {
+                // generateGpuUUID is defined in index.js
+                // It now returns { gpuUuid, stableUuid, rawData, normalized }
+                const result = await generateGpuUUID();
+
+                // Add a small artificial delay for the "premium feel" animation
+                await new Promise(r => setTimeout(r, 600));
+
+                if (result) {
+                    currentUUID = result.stableUuid; // Default to the stable one for copy
+
+                    // Display Main ID (Stable)
+                    display.innerHTML = `
+                        <div style="display:flex; flex-direction:column; gap: 5px;">
+                            <div style="font-size: 0.8em; color: var(--text-secondary); letter-spacing: 1px;">CROSS-BROWSER ID (STABLE)</div>
+                            <div style="color: #4ade80;">${result.stableUuid}</div>
+                            <div style="font-size: 0.8em; color: var(--text-secondary); margin-top: 10px; letter-spacing: 1px;">GPU SPECIFIC ID (VOLATILE)</div>
+                            <div style="color: var(--accent-color); font-size: 0.9em;">${result.gpuUuid || 'Not Available'}</div>
+                        </div>
+                        <span class="copy-hint" style="font-size: 0.7em; opacity: 0.5; margin-top: 10px; display:block;">(Click to Copy Stable ID)</span>
+                    `;
+
+                    display.style.cursor = 'pointer';
+                    display.title = 'Click to copy Stable ID';
+
+                    display.onclick = () => {
+                        navigator.clipboard.writeText(result.stableUuid).then(() => {
+                            // Simple visual feedback
+                            const hint = display.querySelector('.copy-hint');
+                            if (hint) {
+                                hint.innerText = "Copied Stable ID!";
+                                hint.style.color = '#4ade80';
+                                setTimeout(() => {
+                                    hint.innerText = "(Click to Copy Stable ID)";
+                                    hint.style.color = 'inherit';
+                                }, 1500);
+                            }
+                        });
+                    };
+
+                    // Process and display raw details
+                    const rawData = result.rawData;
+                    if (rawData) {
+                        const parts = rawData.split('|');
+                        // Handle potential simple "N/A" string or split array
+                        const vendor = parts[0] || 'N/A';
+                        const renderer = parts[1] || 'N/A';
+
+                        const items = [
+                            { label: 'Vendor', value: vendor },
+                            { label: 'Renderer', value: renderer }
+                        ];
+
+                        detailsContent.innerHTML = items.map(item => `
+                            <div class="detail-item">
+                                <span class="detail-label">${item.label}</span>
+                                <span class="detail-value">${item.value}</span>
+                            </div>
+                        `).join('');
+
+                        // Append normalized string display
+                        if (result.normalized) {
+                            detailsContent.innerHTML += `
+                                <div class="detail-item" style="border-top: 1px dashed rgba(255,255,255,0.1); margin-top: 10px; padding-top: 10px;">
+                                    <span class="detail-label" style="color: #4ade80;">Normalized GPU</span>
+                                    <span class="detail-value" style="font-size: 0.75rem; opacity: 0.8;">${result.normalized}</span>
+                                </div>
+                                <div style="font-size: 0.7rem; color: #64748b; margin-top: 10px; font-style: italic;">
+                                    * <b>Stable ID</b> uses Screen, CPU, Timezone & Canvas (matches across browsers).<br>
+                                    * <b>Volatile ID</b> uses the graphics driver (varies per browser implementation).
+                                </div>
+                            `;
+                        }
+
+                        details.style.display = 'block';
+                    }
+                } else {
+                    display.innerText = 'Not Available (Check Secure Context)';
+                    display.style.color = '#ef4444'; // Red
+                    display.onclick = null;
+                }
+            } catch (error) {
+                console.error(error);
+                display.innerText = 'Error Generating ID';
+                display.style.color = '#ef4444';
+                display.onclick = null;
+            }
+        }
+
+        // Run on load
+        document.addEventListener('DOMContentLoaded', generateAndDisplay);
+    </script>
+</body>
+
+</html>

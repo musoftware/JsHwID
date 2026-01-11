@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cross-Browser ID</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --text-color: #e0e0e0;
+            --accent-color: #64ffda;
+            --card-bg: #1e1e1e;
+            --font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 2rem 3rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 100%;
+            border: 1px solid #333;
+        }
+
+        h1 {
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #888;
+            margin-bottom: 1.5rem;
+            font-weight: 600;
+        }
+
+        .id-display {
+            font-size: 1.5rem;
+            font-family: 'Courier New', Courier, monospace;
+            color: var(--accent-color);
+            padding: 1rem;
+            background: rgba(100, 255, 218, 0.05);
+            border: 1px solid rgba(100, 255, 218, 0.2);
+            border-radius: 6px;
+            margin-bottom: 2rem;
+            word-break: break-all;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .id-display:hover {
+            background: rgba(100, 255, 218, 0.1);
+            transform: translateY(-1px);
+        }
+
+        .id-display:active {
+            transform: translateY(0);
+        }
+
+        .status {
+            font-size: 0.9rem;
+            color: #666;
+            margin-top: 1rem;
+        }
+
+        /* Loading Animation */
+        .loader {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: var(--accent-color);
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .copy-hint {
+            font-size: 0.75rem;
+            color: #555;
+            margin-top: 0.5rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .id-display:hover+.copy-hint {
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>Device Fingerprint</h1>
+        <div id="uuid-container" class="id-display" onclick="copyToClipboard()">
+            <span class="loader"></span>
+        </div>
+        <div class="copy-hint">Click ID to copy</div>
+        <div id="debug-info" class="status">Generating stable ID...</div>
+    </div>
+
+    <script>
+        // Logic extracted from index.js for stable cross-browser ID
+
+        async function generateStableUUID() {
+            try {
+                // --- STABLE FINGERPRINT (Pure Hardware/OS Info) ---
+                const stableComponents = [
+                    window.screen.width,
+                    window.screen.height,
+                    window.screen.colorDepth,
+                    navigator.hardwareConcurrency || 'unknown',
+                    navigator.platform, // e.g. Win32
+                    navigator.language.split('-')[0], // e.g. "en" (ignoring region)
+                    Intl.DateTimeFormat().resolvedOptions().timeZone
+                ];
+
+                const stableData = stableComponents.join('||');
+                console.log('Stable Data String:', stableData);
+
+                // Hashing
+                const encoder = new TextEncoder();
+                const data = encoder.encode(stableData);
+                const buffer = await crypto.subtle.digest('SHA-256', data);
+                const hashArray = Array.from(new Uint8Array(buffer));
+                const hex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+
+                // UUID Format
+                const uuid = `${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}`;
+
+                return uuid;
+
+            } catch (e) {
+                console.error("Generation Error:", e);
+                return "ERROR_GENERATING_ID";
+            }
+        }
+
+        function copyToClipboard() {
+            const el = document.getElementById('uuid-container');
+            const text = el.innerText;
+            if (text && !text.includes('...')) {
+                navigator.clipboard.writeText(text).then(() => {
+                    const originalColor = el.style.color;
+                    const originalBorder = el.style.borderColor;
+
+                    el.style.color = '#fff';
+                    el.style.borderColor = '#fff';
+                    el.style.background = 'rgba(255,255,255,0.1)';
+
+                    const hint = document.querySelector('.copy-hint');
+                    hint.textContent = "Copied!";
+                    hint.style.color = "#64ffda";
+                    hint.style.opacity = "1";
+
+                    setTimeout(() => {
+                        el.style.color = originalColor;
+                        el.style.borderColor = originalBorder;
+                        el.style.background = '';
+                        hint.textContent = "Click ID to copy";
+                        hint.style.color = "#555";
+                        hint.style.opacity = "";
+                    }, 1000);
+                });
+            }
+        }
+
+        // Initialize
+        (async () => {
+            const uuidContainer = document.getElementById('uuid-container');
+            const statusContainer = document.getElementById('debug-info');
+
+            // Artificial delay for "premium" feel (optional, but nice)
+            // await new Promise(r => setTimeout(r, 500)); 
+
+            const id = await generateStableUUID();
+
+            uuidContainer.innerText = id;
+            statusContainer.innerText = "Stable Cross-Browser Identity";
+        })();
+    </script>
+</body>
+
+</html>
